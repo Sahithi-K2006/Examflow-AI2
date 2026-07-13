@@ -14,7 +14,7 @@ import { Input } from './ui/Field';
 import { Modal } from './ui/Modal';
 import { Checkbox } from './ui/Checkbox';
 import { useToast } from './ui/Toast';
-import { getPracticeQuestions, logPracticeQuestionClick, listPublishedExams, type PracticeQuestion, type ApiExam } from '../api/exams';
+import { getPracticeQuestions, logPracticeQuestionClick, listPublishedExams, runCode, type PracticeQuestion, type ApiExam, type RunCodeResponse } from '../api/exams';
 import { sendChatMessage, generateFlashcards, type Flashcard } from '../api/ai';
 import { ApiError } from '../api/client';
 
@@ -48,7 +48,7 @@ export const StudentFlow: React.FC = () => {
     studentUser,
     studentStatus, setStudentStatus,
     startExamSession, leaveQueue, queuePosition, totalWaiting, estimatedWaitSeconds,
-    currentExamSlug, setCurrentExamSlug, examMeta,
+    currentExamSlug, setCurrentExamSlug, examMeta, sessionId,
     questions, currentQuestionIndex, setCurrentQuestionIndex,
     studentAnswers, setAnswer,
     examTimeRemaining,
@@ -242,22 +242,33 @@ export const StudentFlow: React.FC = () => {
     }, 500);
   };
 
-  // Run Active Exam Code
+  // Run Active Exam Code — POST /api/exams/sessions/{id}/run-code (real execution via Judge0;
+  // a "try it out" console, not exam grading — final scoring is unaffected by this).
   const [examConsoleOutput, setExamConsoleOutput] = useState('Console idle...');
-  const runActiveExamCode = (code: string) => {
-    setExamConsoleOutput('Compiling code...\nExecuting test cases...');
-    setTimeout(() => {
-      if (code.includes('isPalindrome')) {
-        const test1 = code.includes('return') && (code.includes('reverse') || code.includes('split') || code.includes('replace'));
-        if (test1) {
-          setExamConsoleOutput('✓ Test 1 (Palindrome String with special chars) => Passed\n✓ Test 2 (Non-palindrome String) => Passed\n✓ Test 3 (Empty & Spaces) => Passed\n\nALL TEST CASES PASSED (3/3)');
-        } else {
-          setExamConsoleOutput('✗ Test 1: isPalindrome("A man, a plan, a canal: Panama") => Expected: true, got: false\n✗ Test 2: isPalindrome("race a car") => Expected: false, got: false\n\nTEST FAILED (0/3 passed)');
-        }
+  const [runningCode, setRunningCode] = useState(false);
+  const runActiveExamCode = async (code: string) => {
+    const question = questions[currentQuestionIndex];
+    if (!sessionId || !question || runningCode) return;
+
+    setRunningCode(true);
+    setExamConsoleOutput('Running…');
+    try {
+      const result: RunCodeResponse = await runCode(sessionId, question.id, code);
+      if (result.test_results.length > 0) {
+        const lines = result.test_results.map((t, i) =>
+          `${t.passed ? '✓' : '✗'} Test ${i + 1} => ${t.passed ? 'Passed' : `Expected: ${JSON.stringify(t.expected_output)}, got: ${JSON.stringify(t.actual_output)}`}`
+        );
+        const passedCount = result.test_results.filter(t => t.passed).length;
+        lines.push('', `${result.all_passed ? 'ALL TEST CASES PASSED' : 'SOME TESTS FAILED'} (${passedCount}/${result.test_results.length})`);
+        setExamConsoleOutput(lines.join('\n'));
       } else {
-        setExamConsoleOutput('Error: Function isPalindrome not found or syntax error.');
+        setExamConsoleOutput(result.stderr ? `Error:\n${result.stderr}` : (result.stdout || '(no output)'));
       }
-    }, 600);
+    } catch (err) {
+      setExamConsoleOutput(err instanceof ApiError ? `Error: ${err.message}` : 'Error: could not reach the code execution service.');
+    } finally {
+      setRunningCode(false);
+    }
   };
 
   // AI Chat interaction — POST /api/ai/chat (FastAPI backend, which talks to OpenAI; the
@@ -914,7 +925,12 @@ export const StudentFlow: React.FC = () => {
                       <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>
                         {codingLanguageLabel(questions[currentQuestionIndex].programmingLanguage)} Editor
                       </span>
-                      <Button size="sm" variant="secondary" icon={<Play size={11} />} onClick={() => runActiveExamCode(studentAnswers[questions[currentQuestionIndex].id] || questions[currentQuestionIndex].initialCode || '')}>Test Code Execution</Button>
+                      <Button
+                        size="sm" variant="secondary" icon={<Play size={11} />} loading={runningCode}
+                        onClick={() => runActiveExamCode(studentAnswers[questions[currentQuestionIndex].id] || questions[currentQuestionIndex].initialCode || '')}
+                      >
+                        Test Code Execution
+                      </Button>
                     </div>
                     <textarea
                       style={{ background: 'var(--surface-0)', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-md)', color: 'var(--accent-9)', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-sm)', padding: 14, minHeight: 180, resize: 'vertical', outline: 'none', lineHeight: 1.5 }}

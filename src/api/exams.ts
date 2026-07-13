@@ -99,3 +99,23 @@ export const submitExamApi = (sessionId: string, answers: { question_id: string;
 
 export const leaveQueueApi = (sessionId: string) =>
   apiFetch<{ message: string }>(`/api/exams/sessions/${sessionId}/leave`, { method: 'POST' });
+
+export interface TestCaseResult {
+  input: string;
+  expected_output: string;
+  actual_output: string;
+  passed: boolean;
+}
+
+export interface RunCodeResponse {
+  stdout: string;
+  stderr: string;
+  test_results: TestCaseResult[];
+  all_passed: boolean | null;
+}
+
+export const runCode = (sessionId: string, questionId: string, code: string) =>
+  apiFetch<RunCodeResponse>(`/api/exams/sessions/${sessionId}/run-code`, {
+    method: 'POST',
+    body: JSON.stringify({ question_id: questionId, code }),
+  });

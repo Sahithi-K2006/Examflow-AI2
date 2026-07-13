@@ -37,6 +37,11 @@ class Settings(BaseSettings):
     temperature: float = 0.3
     max_tokens: int = 700
 
+    # Coding-question "run code" console (Judge0 via RapidAPI) — left empty until a real key
+    # is provided; app must keep booting when unset, see app/services/code_execution_service.py
+    # for the graceful-503 behavior.
+    judge0_api_key: str = ""
+
     @property
     def frontend_origins(self) -> list[str]:
         return [origin.strip() for origin in self.frontend_origin.split(",") if origin.strip()]

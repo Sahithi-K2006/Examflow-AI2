@@ -10,7 +10,7 @@ import { Input, Select, Textarea } from '../ui/Field';
 import { useToast } from '../ui/Toast';
 import {
   listQuestions, createQuestion, updateQuestion, deleteQuestion, duplicateQuestion, uploadQuestionImage,
-  type AdminQuestion, type QuestionType, type QuestionPayload,
+  type AdminQuestion, type QuestionType, type QuestionPayload, type TestCase,
 } from '../../api/questions';
 import { ApiError } from '../../api/client';
 
@@ -40,6 +40,7 @@ const emptyForm: QuestionPayload = {
   explanation: '',
   options: ['', ''],
   correct_answer: {},
+  test_cases: [],
 };
 
 export const QuestionBank: React.FC = () => {
@@ -101,6 +102,7 @@ export const QuestionBank: React.FC = () => {
       options: q.options.length > 0 ? q.options : ['', ''],
       correct_answer: q.correct_answer,
       initial_code: q.initial_code ?? undefined,
+      test_cases: q.test_cases,
     });
     setTagsInput(q.tags.join(', '));
     setImageFile(null);
@@ -149,6 +151,18 @@ export const QuestionBank: React.FC = () => {
     return { ...f, correct_answer: { values } };
   });
 
+  // Coding-question test cases — run against the student's code by the "Test Code
+  // Execution" console (stdin -> expected stdout, exact match).
+  const addTestCase = () => setForm(f => ({ ...f, test_cases: [...(f.test_cases ?? []), { input: '', expected_output: '' }] }));
+
+  const updateTestCase = (index: number, field: keyof TestCase, value: string) => setForm(f => {
+    const test_cases = [...(f.test_cases ?? [])];
+    test_cases[index] = { ...test_cases[index], [field]: value };
+    return { ...f, test_cases };
+  });
+
+  const removeTestCase = (index: number) => setForm(f => ({ ...f, test_cases: (f.test_cases ?? []).filter((_, i) => i !== index) }));
+
   const validateForm = (): string | null => {
     if (form.type === 'mcq' || form.type === 'multiple_correct') {
       const nonEmptyOptions = (form.options ?? []).filter(o => o.trim());
@@ -175,6 +189,7 @@ export const QuestionBank: React.FC = () => {
         ...form,
         tags: tagsInput.split(',').map(t => t.trim()).filter(Boolean),
         options: isOptionBased ? (form.options ?? []).filter(o => o.trim()) : [],
+        test_cases: form.type === 'coding' ? (form.test_cases ?? []).filter(tc => tc.input.trim() || tc.expected_output.trim()) : [],
       };
       let saved: AdminQuestion;
       if (editingId) {
@@ -377,6 +392,34 @@ export const QuestionBank: React.FC = () => {
                 value={form.initial_code ?? ''}
                 onChange={e => setForm(f => ({ ...f, initial_code: e.target.value }))}
               />
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <label style={{ fontSize: 'var(--text-sm)', fontWeight: 500, color: 'var(--text-primary)' }}>
+                  Test Cases <span style={{ color: 'var(--text-tertiary)', fontWeight: 400 }}>— optional; powers "Test Code Execution" for the student</span>
+                </label>
+                {(form.test_cases ?? []).map((tc, i) => (
+                  <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8, alignItems: 'start' }}>
+                    <textarea
+                      className="form-input"
+                      placeholder="stdin"
+                      value={tc.input}
+                      onChange={e => updateTestCase(i, 'input', e.target.value)}
+                      style={{ padding: '8px 12px', fontSize: 'var(--text-sm)', fontFamily: 'var(--font-mono)', minHeight: 44, resize: 'vertical' }}
+                    />
+                    <textarea
+                      className="form-input"
+                      placeholder="expected stdout"
+                      value={tc.expected_output}
+                      onChange={e => updateTestCase(i, 'expected_output', e.target.value)}
+                      style={{ padding: '8px 12px', fontSize: 'var(--text-sm)', fontFamily: 'var(--font-mono)', minHeight: 44, resize: 'vertical' }}
+                    />
+                    <Button type="button" size="sm" variant="ghost" icon={<X size={13} />} aria-label="Remove test case" onClick={() => removeTestCase(i)} />
+                  </div>
+                ))}
+                <Button type="button" size="sm" variant="secondary" icon={<Plus size={13} />} onClick={addTestCase} style={{ alignSelf: 'flex-start' }}>
+                  Add Test Case
+                </Button>
+              </div>
             </div>
           )}
 

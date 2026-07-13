@@ -13,9 +13,12 @@ from app.models import (
     Answer,
     AuditLog,
     Exam,
+    ExamQuestion,
     ExamSession,
     ExamStatus,
     LogType,
+    Question,
+    QuestionType,
     SessionStatus,
     User,
     gen_uuid,
@@ -26,11 +29,14 @@ from app.schemas import (
     MessageResponse,
     PracticeQuestionOut,
     QuestionOut,
+    RunCodeRequest,
+    RunCodeResponse,
     SaveAnswersRequest,
     SessionOut,
     SubmitRequest,
     SubmitResponse,
 )
+from app.services import code_execution_service
 
 router = APIRouter(prefix="/api/exams", tags=["exams"])
 
@@ -247,6 +253,29 @@ def get_answers(session_id: str, db: Session = Depends(get_db), user: User = Dep
     session = _get_own_session(db, session_id, user)
     answers = db.query(Answer).filter(Answer.session_id == session.id).all()
     return [AnswerPayload(question_id=a.question_id, answer_text=a.answer_text) for a in answers]
+
+
+@router.post("/sessions/{session_id}/run-code", response_model=RunCodeResponse)
+async def run_code(session_id: str, payload: RunCodeRequest, db: Session = Depends(get_db), user: User = Depends(get_current_student)):
+    """Real code execution (Judge0) for the exam's coding-question console — a "try it out"
+    scratchpad, not exam grading. Final submission scoring is untouched; see grade_answer()."""
+    session = _get_own_session(db, session_id, user)
+    if session.status != SessionStatus.in_progress:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This exam session is not active.")
+
+    question = db.get(Question, payload.question_id)
+    if not question or question.type != QuestionType.coding:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Coding question not found.")
+    belongs_to_exam = (
+        db.query(ExamQuestion)
+        .filter(ExamQuestion.exam_id == session.exam_id, ExamQuestion.question_id == question.id)
+        .first()
+    )
+    if not belongs_to_exam:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This question is not part of your exam.")
+
+    result = await code_execution_service.run_code(payload.code, question.programming_language or "python", question.test_cases or [])
+    return RunCodeResponse(**result)
 
 
 @router.post("/sessions/{session_id}/leave", response_model=MessageResponse)

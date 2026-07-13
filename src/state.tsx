@@ -88,6 +88,7 @@ interface AppContextType {
 
   // Exam Engine State (student-facing)
   examMeta: ApiExam | null;
+  sessionId: string | null;
   startExamSession: () => Promise<void>;
   queuePosition: number;
   totalWaiting: number;
@@ -617,6 +618,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         adminExamId,
         selectAdminExam,
         examMeta,
+        sessionId,
         startExamSession,
         queuePosition,
         totalWaiting,

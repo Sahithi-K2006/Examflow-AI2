@@ -315,3 +315,22 @@ class FlashcardOut(BaseModel):
 class FlashcardsResponse(BaseModel):
     topic: str
     flashcards: list[FlashcardOut]
+
+
+class RunCodeRequest(BaseModel):
+    question_id: str
+    code: str = Field(max_length=20000)
+
+
+class TestCaseResult(BaseModel):
+    input: str
+    expected_output: str
+    actual_output: str
+    passed: bool
+
+
+class RunCodeResponse(BaseModel):
+    stdout: str
+    stderr: str
+    test_results: list[TestCaseResult]
+    all_passed: bool | None = None

@@ -2,6 +2,11 @@ import { apiFetch, API_BASE, getToken } from './client';
 
 export type QuestionType = 'mcq' | 'multiple_correct' | 'coding' | 'sql' | 'fill_blank' | 'short_answer' | 'descriptive';
 
+export interface TestCase {
+  input: string;
+  expected_output: string;
+}
+
 export interface AdminQuestion {
   id: string;
   type: QuestionType;
@@ -9,7 +14,7 @@ export interface AdminQuestion {
   options: string[];
   correct_answer: Record<string, unknown>;
   initial_code: string | null;
-  test_cases: unknown[];
+  test_cases: TestCase[];
   difficulty: string;
   marks: number;
   negative_marks: number;
@@ -30,7 +35,7 @@ export interface QuestionPayload {
   options?: string[];
   correct_answer?: Record<string, unknown>;
   initial_code?: string | null;
-  test_cases?: unknown[];
+  test_cases?: TestCase[];
   difficulty?: string;
   marks?: number;
   negative_marks?: number;
