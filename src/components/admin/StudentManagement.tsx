@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Search, Download, Users, Mail, MoreHorizontal } from 'lucide-react';
+import { Search, Download, Users, Mail, MoreHorizontal, History } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
@@ -7,9 +7,25 @@ import { Table, Thead, Th, Tr, Td } from '../ui/Table';
 import { Avatar } from '../ui/Avatar';
 import { StatCard } from '../ui/StatCard';
 import { EmptyState } from '../ui/EmptyState';
+import { Modal } from '../ui/Modal';
 import { useToast } from '../ui/Toast';
-import { listStudents, type ApiStudent } from '../../api/students';
+import { listStudents, getStudentActivity, type ApiStudent, type ApiActivityLog } from '../../api/students';
 import { ApiError } from '../../api/client';
+
+const EVENT_LABELS: Record<string, string> = {
+  opened_link: 'Opened exam link',
+  login: 'Logged in',
+  start_exam_click: 'Clicked start exam',
+  queue_entry: 'Joined queue',
+  queue_exit: 'Left queue',
+  exam_start: 'Started exam',
+  submission: 'Submitted exam',
+  logout: 'Logged out',
+  browser_refresh: 'Refreshed browser',
+  disconnect: 'Disconnected',
+  reconnect: 'Reconnected',
+  practice_recommendation_click: 'Clicked practice recommendation',
+};
 
 const statusOf = (s: ApiStudent): 'active' | 'flagged' | 'inactive' => {
   if (s.exams_taken === 0) return 'inactive';
@@ -30,6 +46,10 @@ export const StudentManagement: React.FC = () => {
   const [students, setStudents] = useState<ApiStudent[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [historyStudent, setHistoryStudent] = useState<ApiStudent | null>(null);
+  const [historyLog, setHistoryLog] = useState<ApiActivityLog[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -47,6 +67,17 @@ export const StudentManagement: React.FC = () => {
   const filtered = useMemo(() => students.filter(s =>
     s.name.toLowerCase().includes(search.toLowerCase()) || (s.student_id ?? '').toLowerCase().includes(search.toLowerCase())
   ), [students, search]);
+
+  const openHistory = (student: ApiStudent) => {
+    setHistoryStudent(student);
+    setHistoryLog([]);
+    setHistoryError(null);
+    setHistoryLoading(true);
+    getStudentActivity(student.id)
+      .then(setHistoryLog)
+      .catch(err => setHistoryError(err instanceof ApiError ? err.message : 'Could not load student history.'))
+      .finally(() => setHistoryLoading(false));
+  };
 
   const exportCsv = () => {
     const blob = new Blob([toCsv(filtered)], { type: 'text/csv' });
@@ -118,7 +149,7 @@ export const StudentManagement: React.FC = () => {
                     <Td>
                       <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                         <Button size="sm" variant="ghost" icon={<Mail size={13} />} aria-label="Email student" onClick={() => window.open(`mailto:${s.email}`)} />
-                        <Button size="sm" variant="ghost" icon={<MoreHorizontal size={13} />} aria-label="More actions" />
+                        <Button size="sm" variant="ghost" icon={<MoreHorizontal size={13} />} aria-label="View history" onClick={() => openHistory(s)} />
                       </div>
                     </Td>
                   </Tr>
@@ -128,6 +159,45 @@ export const StudentManagement: React.FC = () => {
           </Table>
         )}
       </Card>
+
+      <Modal
+        open={historyStudent !== null}
+        onClose={() => setHistoryStudent(null)}
+        title={historyStudent ? `${historyStudent.name} — History` : undefined}
+        description={historyStudent ? `${historyStudent.student_id ?? historyStudent.email} · every login, queue, and exam event on record` : undefined}
+        width={560}
+      >
+        {historyLoading ? (
+          <div style={{ padding: 'var(--space-4) 0', textAlign: 'center', color: 'var(--text-tertiary)' }}>Loading history…</div>
+        ) : historyError ? (
+          <div style={{ background: 'var(--danger-subtle-bg)', border: '1px solid var(--danger-subtle-border)', borderRadius: 'var(--radius-md)', padding: '11px 14px', color: 'var(--danger-9)', fontSize: 'var(--text-sm)' }}>
+            {historyError}
+          </div>
+        ) : historyLog.length === 0 ? (
+          <EmptyState icon={History} title="No activity yet" description="This student hasn't logged in, joined a queue, or taken an exam yet." />
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', maxHeight: '55vh', overflowY: 'auto' }}>
+            {historyLog.map(entry => (
+              <div key={entry.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--space-3)', padding: '10px 12px', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>{EVENT_LABELS[entry.event_type] ?? entry.event_type}</div>
+                  {entry.exam_title && (
+                    <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)', marginTop: 2 }}>{entry.exam_title}</div>
+                  )}
+                  {(entry.device || entry.browser) && (
+                    <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)', marginTop: 2 }}>
+                      {[entry.device, entry.browser].filter(Boolean).join(' · ')}
+                    </div>
+                  )}
+                </div>
+                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
+                  {new Date(entry.created_at).toLocaleString()}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };
